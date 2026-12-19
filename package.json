@@ -15,6 +15,7 @@
   },
   "files": [
     "dist",
+    "!dist/__tests__",
     "LICENSE",
     "README.md"
   ],
@@ -22,7 +23,22 @@
     "type": "git",
     "url": "https://github.com/flg8tr/sentinel-jira-check.git"
   },
+  "bugs": {
+    "url": "https://github.com/flg8tr/sentinel-jira-check/issues"
+  },
   "homepage": "https://beardfuellabs.com/cli",
+  "keywords": [
+    "jira",
+    "jira-cloud",
+    "atlassian",
+    "rovo",
+    "governance",
+    "security",
+    "sarif",
+    "cli",
+    "devops",
+    "devsecops"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
