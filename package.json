@@ -1,6 +1,6 @@
 {
   "name": "sentinel-jira-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Free, read-only CLI diagnostic for Jira Cloud Rovo AI public exposure, 2026 enforced data limits, and unused custom fields.",
   "license": "MIT",
   "type": "module",

@@ -52,6 +52,53 @@ JIRA_API_TOKEN="<API_TOKEN>" \
 npx sentinel-jira-check --markdown > jira-audit.md
 ```
 
+## CLI Flags (`v0.2.0`)
+
+| Flag | Description |
+| --- | --- |
+| `--site <host>` | Jira Cloud hostname (e.g., `your-site.atlassian.net`). Env: `JIRA_SITE`. |
+| `--email <email>` | Atlassian account email for HTTP Basic Auth. Env: `JIRA_EMAIL`. |
+| `--token <token>` | Atlassian API token for HTTP Basic Auth. Env: `JIRA_API_TOKEN`. |
+| `--demo` | Run against built-in synthetic sandbox payload (no credentials required). |
+| `--markdown` | Output Markdown report to stdout. |
+| `--json` | Output structured JSON report to stdout. |
+| `--github-summary` | Append a Markdown Job Summary report to `GITHUB_STEP_SUMMARY` (and stdout if neither `--json` nor `--markdown` is set). |
+| `--fail-on-critical` | Exit with code `2` when Rovo readiness is `HIGH_RISK` or any 2026 limit finding is `CRITICAL`. |
+| `--fail-on-high` | Exit with code `2` when Rovo readiness is `HIGH_RISK`/`REVIEW_NEEDED` or any 2026 limit finding is `CRITICAL`/`WARNING`. |
+| `-v`, `--version` | Print CLI version (`0.2.0`) and exit `0`. |
+| `-h`, `--help` | Print usage help and exit `0`. |
+
+## GitHub Actions CI Gate
+
+Add a scheduled or PR-triggered Jira Cloud governance gate with an automatic Job Summary table:
+
+```yaml
+name: Jira Cloud Governance Gate
+
+on:
+  schedule:
+    - cron: '0 13 * * 1' # Mondays 13:00 UTC
+  workflow_dispatch:
+
+jobs:
+  jira-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run Sentinel Jira Cloud Diagnostic
+        env:
+          JIRA_SITE: ${{ secrets.JIRA_SITE }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: npx --yes sentinel-jira-check@0.2.0 --fail-on-critical --github-summary
+```
+
+When `--fail-on-critical` (or `--fail-on-high`) triggers, the step exits with code `2` after flushing the Markdown summary to `$GITHUB_STEP_SUMMARY`. Combine `--github-summary` with `--json` or `--markdown` to keep stdout clean for artifact redirection while still publishing the Job Summary.
+
 ## Run From Source
 
 ```bash
@@ -71,8 +118,10 @@ node dist/cli.js --demo
 
 ## Resources & Related Tools
 
-- **CLI Documentation & Guide:** https://flg8tr.github.io/sentinel-forge-legal/cli.html
+- **2026 Enforced Jira Limits Guide:** https://flg8tr.github.io/sentinel-forge-legal/limits-2026.html
+- **Rovo AI Exposure Readiness Guide:** https://flg8tr.github.io/sentinel-forge-legal/rovo-readiness.html
 - **Jira Limits & Governance Calculator:** https://flg8tr.github.io/sentinel-forge-legal/calculator.html
+- **CLI Documentation & Guide:** https://flg8tr.github.io/sentinel-forge-legal/cli.html
 - **Solution Partner Migration Kit:** https://flg8tr.github.io/sentinel-forge-legal/partners.html
 
 For automated weekly drift detection running natively inside Atlassian's zero-egress security perimeter (`Runs on Atlassian`, Free for `0–10` users), see **Sentinel Governance, Limits & Rovo Readiness Auditor** on the [Atlassian Marketplace](https://marketplace.atlassian.com/).

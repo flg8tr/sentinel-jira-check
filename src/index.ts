@@ -1,9 +1,12 @@
 export {
+  CALCULATOR_URL,
   JIRA_2026_LIMITS,
   MARKETPLACE_LISTING_URL,
   PARTNER_KIT_URL,
   buildDemoScanResult,
+  evaluateExitCode,
   evaluateScanPayload,
+  formatGitHubSummary,
   formatMarkdownReport,
   formatTerminalSummary,
   normalizeJiraSite,
