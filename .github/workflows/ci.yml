@@ -31,3 +31,14 @@ jobs:
 
       - name: Smoke test demo CLI
         run: node dist/cli.js --demo
+
+      - name: Smoke test composite GitHub Action (demo + SARIF)
+        uses: ./
+        with:
+          demo: 'true'
+          sarif-file: 'demo.sarif'
+          fail-on-critical: 'false'
+          github-summary: 'false'
+
+      - name: Verify generated SARIF file
+        run: test -s demo.sarif && node -e "const s=JSON.parse(require('fs').readFileSync('demo.sarif','utf8')); if(s.version!=='2.1.0') process.exit(1);"

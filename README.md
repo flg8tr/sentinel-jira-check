@@ -139,6 +139,43 @@ jobs:
           category: sentinel-jira-check
 ```
 
+## Use as a GitHub Action
+
+Run `sentinel-jira-check` directly as a reusable composite GitHub Action (`action.yml`) with optional SARIF upload to GitHub Code Scanning:
+
+```yaml
+name: Jira Cloud Governance Scan
+
+on:
+  schedule:
+    - cron: '0 13 * * 1' # Mondays 13:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run sentinel-jira-check
+        uses: flg8tr/sentinel-jira-check@main
+        with:
+          jira-site: ${{ secrets.JIRA_SITE }}
+          jira-email: ${{ secrets.JIRA_EMAIL }}
+          jira-api-token: ${{ secrets.JIRA_API_TOKEN }}
+          sarif-file: sentinel-jira-check.sarif
+          fail-on-critical: 'false'
+          github-summary: 'true'
+
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: sentinel-jira-check.sarif
+          category: sentinel-jira-check
+```
+
 ## Run From Source
 
 ```bash

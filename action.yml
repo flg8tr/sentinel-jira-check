@@ -1,0 +1,87 @@
+name: 'Sentinel Jira Cloud Governance Check'
+description: 'Read-only Jira Cloud Rovo AI exposure & 2026 limits audit with SARIF v2.1.0 and GitHub Job Summary support.'
+author: 'Beardfuel Labs'
+
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  jira-site:
+    description: 'Jira Cloud hostname (e.g., acme.atlassian.net). Optional when demo is true.'
+    required: false
+    default: ''
+  jira-email:
+    description: 'Atlassian account email for read-only Jira API authentication.'
+    required: false
+    default: ''
+  jira-api-token:
+    description: 'Atlassian API token (store in GitHub Secrets). Optional when demo is true.'
+    required: false
+    default: ''
+  demo:
+    description: 'Run offline sample scan without credentials (true/false).'
+    required: false
+    default: 'false'
+  sarif-file:
+    description: 'Optional output file path for SARIF v2.1.0 JSON report.'
+    required: false
+    default: ''
+  fail-on-critical:
+    description: 'Exit non-zero (code 2) on HIGH_RISK Rovo exposure or CRITICAL 2026 limit breaches.'
+    required: false
+    default: 'true'
+  fail-on-high:
+    description: 'Exit non-zero on WARNING/HIGH findings as well as critical findings.'
+    required: false
+    default: 'false'
+  github-summary:
+    description: 'Write Markdown summary table to GITHUB_STEP_SUMMARY.'
+    required: false
+    default: 'true'
+
+outputs:
+  sarif-file:
+    description: 'Path to the generated SARIF v2.1.0 JSON file, when sarif-file input is set.'
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Run sentinel-jira-check
+      shell: bash
+      env:
+        JIRA_SITE: ${{ inputs.jira-site }}
+        JIRA_EMAIL: ${{ inputs.jira-email }}
+        JIRA_API_TOKEN: ${{ inputs.jira-api-token }}
+        INPUT_DEMO: ${{ inputs.demo }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_FAIL_ON_CRITICAL: ${{ inputs.fail-on-critical }}
+        INPUT_FAIL_ON_HIGH: ${{ inputs.fail-on-high }}
+        INPUT_GITHUB_SUMMARY: ${{ inputs.github-summary }}
+      run: |
+        ARGS=()
+        if [ "$INPUT_DEMO" = "true" ]; then
+          ARGS+=(--demo)
+        fi
+        if [ "$INPUT_FAIL_ON_CRITICAL" = "true" ]; then
+          ARGS+=(--fail-on-critical)
+        fi
+        if [ "$INPUT_FAIL_ON_HIGH" = "true" ]; then
+          ARGS+=(--fail-on-high)
+        fi
+        if [ "$INPUT_GITHUB_SUMMARY" = "true" ]; then
+          ARGS+=(--github-summary)
+        fi
+        if [ -n "$INPUT_SARIF_FILE" ]; then
+          ARGS+=(--sarif)
+          OUT_PATH="$(node -e "console.log(require('node:path').resolve(process.argv[1]))" "$INPUT_SARIF_FILE")"
+          (cd "${RUNNER_TEMP:-/tmp}" && npx --yes sentinel-jira-check@0.3.0 "${ARGS[@]}") > "$OUT_PATH"
+        else
+          (cd "${RUNNER_TEMP:-/tmp}" && npx --yes sentinel-jira-check@0.3.0 "${ARGS[@]}")
+        fi
