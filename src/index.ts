@@ -8,6 +8,7 @@ export {
   evaluateScanPayload,
   formatGitHubSummary,
   formatMarkdownReport,
+  formatSarifReport,
   formatTerminalSummary,
   normalizeJiraSite,
   scanJiraSite,

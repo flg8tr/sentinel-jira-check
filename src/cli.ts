@@ -5,6 +5,7 @@ import {
   evaluateExitCode,
   formatGitHubSummary,
   formatMarkdownReport,
+  formatSarifReport,
   formatTerminalSummary,
   scanJiraSite,
 } from './index.js';
@@ -12,7 +13,7 @@ import {
 function getPackageVersion(): string {
   const pkgRaw = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
   const pkg = JSON.parse(pkgRaw) as { version?: string };
-  return pkg.version ?? '0.2.0';
+  return pkg.version ?? '0.3.0';
 }
 
 function getArg(args: readonly string[], flag: string): string | undefined {
@@ -33,7 +34,7 @@ async function main(): Promise<void> {
   if (args.includes('--help') || args.includes('-h')) {
     console.log(
       [
-        'sentinel-jira-check — Read-only Jira Cloud Rovo AI & 2026 Limits Diagnostic',
+        `sentinel-jira-check v${getPackageVersion()} — Read-only Jira Cloud Rovo AI & 2026 Limits Diagnostic`,
         '',
         'Usage:',
         '  sentinel-jira-check --site your-site.atlassian.net --email you@co.com --token <API_TOKEN> [options]',
@@ -43,7 +44,8 @@ async function main(): Promise<void> {
         '  --demo               Run against built-in synthetic sandbox payload (no credentials)',
         '  --markdown           Output Markdown report to stdout',
         '  --json               Output JSON report to stdout',
-        '  --github-summary     Append Markdown Job Summary to GITHUB_STEP_SUMMARY (and stdout if no --json/--markdown)',
+        '  --sarif              Output SARIF v2.1.0 JSON report to stdout (GitHub Code Scanning)',
+        '  --github-summary     Append Markdown Job Summary to GITHUB_STEP_SUMMARY (and stdout if no --json/--markdown/--sarif)',
         '  --fail-on-critical   Exit with code 2 on HIGH_RISK Rovo readiness or CRITICAL limit finding',
         '  --fail-on-high       Exit with code 2 on HIGH_RISK/REVIEW_NEEDED Rovo readiness or CRITICAL/WARNING limit finding',
         '  -v, --version        Print CLI version and exit',
@@ -58,6 +60,7 @@ async function main(): Promise<void> {
   const isDemo = args.includes('--demo');
   const isJson = args.includes('--json');
   const isMarkdown = args.includes('--markdown');
+  const isSarif = args.includes('--sarif');
   const isGitHubSummary = args.includes('--github-summary');
   const failOnCritical = args.includes('--fail-on-critical');
   const failOnHigh = args.includes('--fail-on-high');
@@ -83,12 +86,14 @@ async function main(): Promise<void> {
     if (summaryPath) {
       appendFileSync(summaryPath, `${summary}\n`, 'utf8');
     }
-    if (!isJson && !isMarkdown) {
+    if (!isJson && !isMarkdown && !isSarif) {
       console.log(summary);
     }
   }
 
-  if (isJson) {
+  if (isSarif) {
+    console.log(formatSarifReport(result, getPackageVersion()));
+  } else if (isJson) {
     console.log(JSON.stringify(result, null, 2));
   } else if (isMarkdown) {
     console.log(formatMarkdownReport(result));

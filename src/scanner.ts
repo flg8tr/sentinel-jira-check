@@ -1,6 +1,6 @@
 export const MARKETPLACE_LISTING_URL = 'https://marketplace.atlassian.com/';
-export const PARTNER_KIT_URL = 'https://flg8tr.github.io/sentinel-forge-legal/partners.html';
-export const CALCULATOR_URL = 'https://flg8tr.github.io/sentinel-forge-legal/calculator.html';
+export const PARTNER_KIT_URL = 'https://beardfuellabs.com/partners';
+export const CALCULATOR_URL = 'https://beardfuellabs.com/calculator';
 
 export const JIRA_2026_LIMITS = {
   PERMISSION_GRANTS_PER_PERMISSION: 50,
@@ -535,3 +535,138 @@ export function formatGitHubSummary(result: JiraScanResult): string {
 
   return lines.join('\n');
 }
+
+interface SarifRule {
+  readonly id: string;
+  readonly shortDescription: { readonly text: string };
+  readonly helpUri: string;
+}
+
+interface SarifResultItem {
+  readonly ruleId: string;
+  readonly level: 'error' | 'warning';
+  readonly message: { readonly text: string };
+  readonly locations: ReadonlyArray<{
+    readonly physicalLocation: {
+      readonly artifactLocation: { readonly uri: string };
+    };
+  }>;
+}
+
+const EXPOSURE_SARIF_RULES: Record<ExposureRisk['kind'], SarifRule> = {
+  anonymous_permission_scheme: {
+    id: 'rovo/anonymous_permission_scheme',
+    shortDescription: {
+      text: 'Anonymous permission scheme grants public access (Rovo AI exposure risk)',
+    },
+    helpUri: 'https://beardfuellabs.com/rovo-readiness',
+  },
+  public_filter: {
+    id: 'rovo/public_filter',
+    shortDescription: {
+      text: 'Saved JQL filter is shared globally with the public (Rovo AI exposure risk)',
+    },
+    helpUri: 'https://beardfuellabs.com/rovo-readiness',
+  },
+  org_wide_filter: {
+    id: 'rovo/org_wide_filter',
+    shortDescription: {
+      text: 'Saved JQL filter is shared org-wide with all authenticated users',
+    },
+    helpUri: 'https://beardfuellabs.com/rovo-readiness',
+  },
+};
+
+const LIMIT_SARIF_RULES: Record<LimitFinding['category'], SarifRule> = {
+  PERMISSION_GRANTS: {
+    id: 'limit/permission_grants',
+    shortDescription: {
+      text: 'Permission scheme approaches or exceeds 2026 limit of 50 grants per permission',
+    },
+    helpUri: 'https://beardfuellabs.com/limits-2026',
+  },
+  WORK_TYPES_PER_SPACE: {
+    id: 'limit/work_types_per_space',
+    shortDescription: {
+      text: 'Space approaches or exceeds 2026 limit of 150 work types per space',
+    },
+    helpUri: 'https://beardfuellabs.com/limits-2026',
+  },
+  FIELDS_PER_SPACE_PRESSURE: {
+    id: 'limit/fields_per_space_pressure',
+    shortDescription: {
+      text: 'Active custom fields approach or exceed 2026 limit of 700 fields per space',
+    },
+    helpUri: 'https://beardfuellabs.com/limits-2026',
+  },
+};
+
+export function formatSarifReport(result: JiraScanResult, toolVersion = '0.3.0'): string {
+  const rulesMap = new Map<string, SarifRule>();
+  const results: SarifResultItem[] = [];
+
+  for (const exposure of result.exposures) {
+    const rule = EXPOSURE_SARIF_RULES[exposure.kind];
+    if (!rulesMap.has(rule.id)) {
+      rulesMap.set(rule.id, rule);
+    }
+    results.push({
+      ruleId: rule.id,
+      level: exposure.severity === 'HIGH' ? 'error' : 'warning',
+      message: {
+        text: `[${exposure.severity}] ${exposure.name} (${result.site}): ${exposure.detail}`,
+      },
+      locations: [
+        {
+          physicalLocation: {
+            artifactLocation: { uri: 'jira-cloud-config' },
+          },
+        },
+      ],
+    });
+  }
+
+  for (const finding of result.limitFindings) {
+    if (finding.status === 'OK') continue;
+    const rule = LIMIT_SARIF_RULES[finding.category];
+    if (!rulesMap.has(rule.id)) {
+      rulesMap.set(rule.id, rule);
+    }
+    results.push({
+      ruleId: rule.id,
+      level: finding.status === 'CRITICAL' ? 'error' : 'warning',
+      message: {
+        text: `[${finding.status}] ${finding.subject} (${result.site}): ${finding.current}/${finding.limit} (${finding.percentOfLimit}% of 2026 enforced Jira Cloud limit).`,
+      },
+      locations: [
+        {
+          physicalLocation: {
+            artifactLocation: { uri: 'jira-cloud-config' },
+          },
+        },
+      ],
+    });
+  }
+
+  const sarif = {
+    $schema:
+      'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json',
+    version: '2.1.0',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'sentinel-jira-check',
+            version: toolVersion,
+            informationUri: 'https://beardfuellabs.com/cli',
+            rules: Array.from(rulesMap.values()),
+          },
+        },
+        results,
+      },
+    ],
+  };
+
+  return JSON.stringify(sarif, null, 2);
+}
+

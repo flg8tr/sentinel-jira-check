@@ -1,6 +1,6 @@
 {
   "name": "sentinel-jira-check",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Free, read-only CLI diagnostic for Jira Cloud Rovo AI public exposure, 2026 enforced data limits, and unused custom fields.",
   "license": "MIT",
   "type": "module",
@@ -22,7 +22,7 @@
     "type": "git",
     "url": "https://github.com/flg8tr/sentinel-jira-check.git"
   },
-  "homepage": "https://flg8tr.github.io/sentinel-forge-legal/cli.html",
+  "homepage": "https://beardfuellabs.com/cli",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

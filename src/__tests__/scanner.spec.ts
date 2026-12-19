@@ -5,6 +5,7 @@ import {
   evaluateScanPayload,
   formatGitHubSummary,
   formatMarkdownReport,
+  formatSarifReport,
   formatTerminalSummary,
   scanJiraSite,
   type FetchLike,
@@ -213,7 +214,7 @@ describe('@sentinel-forge/jira-check scanner', () => {
     expect(summary).toContain('| **WARNING** | Core Platform (CORE) | 118 / 150 | 79% |');
     expect(summary).toContain('### Rovo AI & Public Exposure Risks');
     expect(summary).toContain('| **HIGH** | Legacy Default Scheme | `anonymous_permission_scheme` |');
-    expect(summary).toContain('https://flg8tr.github.io/sentinel-forge-legal/calculator.html');
+    expect(summary).toContain('https://beardfuellabs.com/calculator');
 
     const clean = evaluateScanPayload({
       site: 'pipe|site.atlassian.net',
@@ -229,5 +230,98 @@ describe('@sentinel-forge/jira-check scanner', () => {
     expect(cleanSummary).toContain('| **Rovo AI Readiness** | **READY** |');
     expect(cleanSummary).toContain('| OK | No spaces or schemes near configured limits | 0 / 0 | 0% |');
     expect(cleanSummary).toContain('| READY | None detected | — |');
+  });
+
+  it('formats valid SARIF v2.1.0 JSON for GitHub Code Scanning with deduplicated rules and actionable findings only', () => {
+    const demo = buildDemoScanResult();
+    const raw = formatSarifReport(demo, '0.3.0');
+    const sarif = JSON.parse(raw) as {
+      $schema: string;
+      version: string;
+      runs: Array<{
+        tool: {
+          driver: {
+            name: string;
+            version: string;
+            informationUri: string;
+            rules: Array<{ id: string; shortDescription: { text: string }; helpUri: string }>;
+          };
+        };
+        results: Array<{
+          ruleId: string;
+          level: string;
+          message: { text: string };
+          locations: Array<{ physicalLocation: { artifactLocation: { uri: string } } }>;
+        }>;
+      }>;
+    };
+
+    expect(sarif.$schema).toBe(
+      'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json',
+    );
+    expect(sarif.version).toBe('2.1.0');
+    expect(sarif.runs).toHaveLength(1);
+
+    const run = sarif.runs[0]!;
+    expect(run.tool.driver.name).toBe('sentinel-jira-check');
+    expect(run.tool.driver.version).toBe('0.3.0');
+    expect(run.tool.driver.informationUri).toBe('https://beardfuellabs.com/cli');
+
+    // Demo has 3 exposures (2 HIGH, 1 MEDIUM) + 2 WARNING limits + 1 OK limit (omitted) => 5 actionable results
+    expect(run.results).toHaveLength(5);
+    expect(run.results.filter((r) => r.level === 'error')).toHaveLength(2);
+    expect(run.results.filter((r) => r.level === 'warning')).toHaveLength(3);
+    expect(run.results.some((r) => r.ruleId === 'limit/fields_per_space_pressure')).toBe(false);
+
+    for (const item of run.results) {
+      expect(item.locations[0]?.physicalLocation.artifactLocation.uri).toBe('jira-cloud-config');
+      expect(item.message.text.length).toBeGreaterThan(0);
+    }
+
+    expect(run.tool.driver.rules).toHaveLength(5);
+    for (const rule of run.tool.driver.rules) {
+      expect(rule.shortDescription.text.length).toBeGreaterThan(0);
+      expect(
+        rule.helpUri === 'https://beardfuellabs.com/rovo-readiness' ||
+          rule.helpUri === 'https://beardfuellabs.com/limits-2026',
+      ).toBe(true);
+    }
+    expect(formatTerminalSummary(demo)).toContain('https://beardfuellabs.com/partners');
+    expect(formatMarkdownReport(demo)).toContain('https://beardfuellabs.com/partners');
+
+    // Deduplication and CRITICAL -> error level mapping
+    const duplicateAndCritical = evaluateScanPayload({
+      site: 'dup.atlassian.net',
+      fields: Array.from({ length: 700 }, (_, idx) => ({
+        id: `customfield_${idx}`,
+        name: `Field ${idx}`,
+      })),
+      filters: [
+        { id: '1', name: 'Global A', sharePermissions: [{ type: 'global' }] },
+        { id: '2', name: 'Global B', sharePermissions: [{ type: 'global' }] },
+      ],
+      permissionSchemes: [],
+      projects: [],
+    });
+    const dupSarif = JSON.parse(formatSarifReport(duplicateAndCritical)) as typeof sarif;
+    const dupRun = dupSarif.runs[0]!;
+    expect(dupRun.results).toHaveLength(3);
+    expect(dupRun.results.every((r) => r.level === 'error')).toBe(true);
+    expect(dupRun.tool.driver.rules.map((r) => r.id)).toEqual([
+      'rovo/public_filter',
+      'limit/fields_per_space_pressure',
+    ]);
+
+    // Clean scan (including an OK fields pressure entry) produces 0 SARIF results and 0 rules
+    const clean = evaluateScanPayload({
+      site: 'clean.atlassian.net',
+      fields: [{ id: 'customfield_1', name: 'Area', screensCount: 1 }],
+      filters: [{ id: '1', name: 'Team Filter', sharePermissions: [{ type: 'group' }] }],
+      permissionSchemes: [],
+      projects: [{ id: 'p1', key: 'CORE', issueTypes: [{ id: '1' }] }],
+    });
+    const cleanSarif = JSON.parse(formatSarifReport(clean)) as typeof sarif;
+    expect(cleanSarif.runs[0]!.results).toHaveLength(0);
+    expect(cleanSarif.runs[0]!.tool.driver.rules).toHaveLength(0);
   });
 });
